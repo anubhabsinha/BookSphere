@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Log4j2 Configuration for BookSphere
+    ─────────────────────────────────────────────────────────────────────────
+    Log4j2 uses a two-layer model:
+
+      APPENDER — WHERE to write logs (Console, File, Database, Socket, …)
+      LOGGER   — WHICH classes to log and at WHAT level
+
+    Log levels from least to most severe:
+      TRACE < DEBUG < INFO < WARN < ERROR < FATAL < OFF
+
+    If a logger is set to INFO, messages at INFO, WARN, ERROR, and FATAL
+    are written; TRACE and DEBUG messages are silently discarded.
+
+    PatternLayout tokens used below:
+      %d{...}   timestamp in the given date-time format
+      %-5level  log level, left-padded to 5 characters (e.g. "INFO ", "WARN ")
+      %logger{36} fully-qualified class name, truncated to 36 chars from the right
+      %msg      the log message
+      %n        platform-specific newline
+      %throwable the exception stack trace (auto-appended on errors)
+    ─────────────────────────────────────────────────────────────────────────
+-->
+<Configuration status="WARN" monitorInterval="30">
+    <!--
+        status="WARN"       : Log4j2's own internal messages at WARN and above only.
+                              Set to "DEBUG" if Log4j2 itself isn't loading correctly.
+        monitorInterval="30": Re-read this file every 30 seconds — live config reload
+                              without restarting Tomcat.
+    -->
+
+    <Appenders>
+
+        <!-- ─── Console Appender ─────────────────────────────────────────── -->
+        <!--
+            Writes log output to STDOUT (visible in the Tomcat console or IDE
+            run output).  Coloured output via ANSI escape codes
+            (works in most terminals; may show garbled text in Windows CMD —
+            use a modern terminal like Windows Terminal or IntelliJ's console).
+        -->
+        <Console name="ConsoleAppender" target="SYSTEM_OUT">
+            <PatternLayout
+                pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%t] %logger{36} - %msg%n"/>
+        </Console>
+
+        <!-- ─── Rolling File Appender ────────────────────────────────────── -->
+        <!--
+            Writes log output to a file.  The file "rolls" (a new file is created)
+            every day or when the file reaches 10 MB.  Up to 30 rolled archive
+            files are kept; older files are deleted automatically.
+
+            fileName        : the current log file.
+            filePattern     : the naming pattern for rolled (archived) files.
+                              %d{yyyy-MM-dd} inserts the date.  %i is an index
+                              that increments when multiple rolls happen in one day.
+
+            In a real project you would use an absolute path like
+            /var/log/booksphere/booksphere.log or a system property:
+            ${sys:catalina.home}/logs/booksphere.log
+        -->
+        <RollingFile name="FileAppender"
+                     fileName="logs/booksphere.log"
+                     filePattern="logs/booksphere-%d{yyyy-MM-dd}-%i.log.gz"
+                     append="true">
+            <PatternLayout
+                pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%t] %logger{36} - %msg%n"/>
+            <Policies>
+                <!-- Roll at midnight every day -->
+                <TimeBasedTriggeringPolicy interval="1" modulate="true"/>
+                <!-- Roll when the file hits 10 MB -->
+                <SizeBasedTriggeringPolicy size="10 MB"/>
+            </Policies>
+            <!-- Keep at most 30 rolled files -->
+            <DefaultRolloverStrategy max="30"/>
+        </RollingFile>
+
+    </Appenders>
+
+    <Loggers>
+
+        <!-- ─── BookSphere Application Logger ───────────────────────────── -->
+        <!--
+            All classes in com.booksphere are logged at DEBUG level so you see
+            detailed output while developing.  Both appenders (console + file)
+            receive these messages.
+
+            additivity="false" means: do NOT pass these log events up to the
+            root logger.  Without this, every message would be logged TWICE
+            (once by this logger, once by the root logger).
+        -->
+        <Logger name="com.booksphere" level="DEBUG" additivity="false">
+            <AppenderRef ref="ConsoleAppender"/>
+            <AppenderRef ref="FileAppender"/>
+        </Logger>
+
+        <!-- ─── Hibernate SQL Logger ─────────────────────────────────────── -->
+        <!--
+            org.hibernate.SQL logs the generated SQL statements (requires
+            hibernate.show_sql=true in AppConfig — we have it set).
+            org.hibernate.type.descriptor.sql logs bind parameter values
+            (so you can see "WHERE id = ?" becomes "WHERE id = 42").
+
+            Set to DEBUG only in development — very verbose in production.
+        -->
+        <Logger name="org.hibernate.SQL" level="DEBUG" additivity="false">
+            <AppenderRef ref="ConsoleAppender"/>
+        </Logger>
+        <Logger name="org.hibernate.type.descriptor.sql" level="TRACE" additivity="false">
+            <AppenderRef ref="ConsoleAppender"/>
+        </Logger>
+
+        <!-- ─── Spring Framework Logger ─────────────────────────────────── -->
+        <!--
+            Keep Spring's own log output at INFO to avoid the enormous volume
+            of DEBUG messages Spring generates internally.  Switch to DEBUG
+            temporarily when you have mysterious Spring wiring issues.
+        -->
+        <Logger name="org.springframework" level="INFO" additivity="false">
+            <AppenderRef ref="ConsoleAppender"/>
+            <AppenderRef ref="FileAppender"/>
+        </Logger>
+
+        <!-- ─── Root Logger ─────────────────────────────────────────────── -->
+        <!--
+            Catches everything not matched by a specific logger above.
+            WARN level: we want to see warnings from libraries but not
+            their routine INFO messages.
+        -->
+        <Root level="WARN">
+            <AppenderRef ref="ConsoleAppender"/>
+            <AppenderRef ref="FileAppender"/>
+        </Root>
+
+    </Loggers>
+
+</Configuration>
